@@ -10,7 +10,7 @@ import TaskStatus from '@/Components/TaskStatus.vue';
 import RequiredApps from '@/Components/RequiredApps.vue';
 import { isBusyStatus, useLiveRefresh } from '@/Composables/useLiveRefresh';
 import { usePagination } from '@/Composables/usePagination';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 
 // A domain is a thing you set up once — records, DKIM, a certificate — and a
 // mailbox is a thing you make every week. Reading past the first to count the
@@ -80,6 +80,20 @@ const showHealth = (domain) => {
     openHealth.value = domain.id;
     if (!healthOf(domain)) loadHealth(domain.id);
 };
+
+// Upserts every mail record at the domain's DNS provider, then reads public DNS again.
+const fixing = ref(false);
+const fixDns = (domainId) => {
+    fixing.value = true;
+    router.post(route('email.domains.dns', domainId), {}, {
+        preserveScroll: true,
+        onFinish: () => {
+            fixing.value = false;
+            loadHealth(domainId, true);
+        },
+    });
+};
+const openDomain = computed(() => props.domains.find((d) => d.id === openHealth.value) ?? null);
 
 // Filtered here rather than asked of the server: the whole list is already on
 // the page, and a search that answers as you type is the point of it.
@@ -300,8 +314,11 @@ const { page, pages, total, perPage, visible: visibleDomains } = usePagination(
                 :show="openHealth !== null"
                 :health="openHealth !== null ? health[String(openHealth)] ?? null : null"
                 :checking="rechecking"
+                :can-fix="!!(openDomain?.manage_dns && openDomain?.has_dns_records)"
+                :fixing="fixing"
                 @close="openHealth = null"
                 @recheck="loadHealth(openHealth, true)"
+                @fix="fixDns(openHealth)"
             />
         </template>
     </AuthenticatedLayout>

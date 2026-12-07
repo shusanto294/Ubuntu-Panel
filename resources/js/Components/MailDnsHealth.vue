@@ -12,9 +12,12 @@ const props = defineProps({
     show: Boolean,
     health: { type: Object, default: null },
     checking: Boolean,
+    // Whether the panel holds the domain's DNS provider, so it can write the records itself.
+    canFix: Boolean,
+    fixing: Boolean,
 });
 
-const emit = defineEmits(['close', 'recheck']);
+const emit = defineEmits(['close', 'recheck', 'fix']);
 
 const copied = ref('');
 
@@ -36,8 +39,8 @@ const checkedAgo = (seconds) => {
 
 <template>
     <Modal :show="show" max-width="3xl" @close="emit('close')">
-        <div class="p-5 sm:p-6">
-            <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="flex max-h-[80vh] flex-col p-5 sm:p-6">
+            <div class="flex shrink-0 flex-wrap items-start justify-between gap-3">
                 <div>
                     <h3 class="text-lg font-semibold text-slate-900">
                         Mail DNS for {{ health?.domain }}
@@ -50,17 +53,28 @@ const checkedAgo = (seconds) => {
                         <template v-else>Checking…</template>
                     </p>
                 </div>
-                <button
-                    type="button"
-                    :disabled="checking"
-                    class="rounded-xl bg-white px-3 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-900/10 transition hover:bg-slate-50 disabled:opacity-50"
-                    @click="emit('recheck')"
-                >
-                    {{ checking ? 'Checking…' : 'Check again' }}
-                </button>
+                <div class="flex gap-2">
+                    <button
+                        type="button"
+                        :disabled="checking || fixing"
+                        class="rounded-xl bg-white px-3 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-900/10 transition hover:bg-slate-50 disabled:opacity-50"
+                        @click="emit('recheck')"
+                    >
+                        {{ checking ? 'Checking…' : 'Check again' }}
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="!canFix || checking || fixing"
+                        :title="canFix ? 'Write every mail record to the DNS provider' : 'No DNS provider is connected to this domain, so the records must be set by hand'"
+                        class="rounded-xl bg-brand-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-brand-700 disabled:opacity-50"
+                        @click="emit('fix')"
+                    >
+                        {{ fixing ? 'Fixing…' : 'Fix automatically' }}
+                    </button>
+                </div>
             </div>
 
-            <ul v-if="health" class="mt-5 space-y-3">
+            <ul v-if="health" class="-mx-1 mt-5 min-h-0 flex-1 space-y-3 overflow-y-auto px-1">
                 <li
                     v-for="check in health.checks"
                     :key="check.key"
@@ -122,12 +136,12 @@ const checkedAgo = (seconds) => {
                 </li>
             </ul>
 
-            <p class="mt-5 text-xs text-slate-500">
+            <p class="mt-5 shrink-0 text-xs text-slate-500">
                 A record just added can take a few minutes to show here, and longer if its old value is still cached.
                 Reverse DNS is set at your hosting provider, not with the domain's DNS.
             </p>
 
-            <div class="mt-4 flex justify-end">
+            <div class="mt-4 flex shrink-0 justify-end">
                 <button
                     type="button"
                     class="rounded-xl bg-white px-4 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-900/10 hover:bg-slate-50"
