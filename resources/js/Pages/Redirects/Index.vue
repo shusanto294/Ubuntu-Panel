@@ -27,6 +27,11 @@ const CODE_LABEL = {
     308: '308 · Permanent, keeps the method',
 };
 
+// Shared look for the small status labels.
+const pill = 'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset';
+const codeTint = (code) => ([301, 308].includes(code) ? 'bg-indigo-50 text-indigo-700 ring-indigo-200' : 'bg-amber-50 text-amber-700 ring-amber-200');
+const check = 'rounded border-slate-300 text-brand-600 focus:ring-brand-500';
+
 const zones = ref([]); // { account, account_label, id, name }
 const zoneErrors = ref([]);
 const loadingZones = ref(false);
@@ -525,97 +530,140 @@ const off = 'bg-white ring-slate-200 hover:bg-slate-50';
 
         <div v-else class="space-y-6">
             <!-- Domain picker: tick domains; each gets a row below. -->
-            <div :class="card">
-                <label class="block">
-                    <span class="text-xs font-medium text-slate-700">Domains</span>
-                    <input
-                        v-model="zoneFilter"
-                        type="search"
-                        placeholder="Search your Cloudflare domains"
-                        :class="field"
-                        class="w-full"
-                        autocapitalize="off"
-                        spellcheck="false"
-                    />
-                </label>
-                <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-700">
-                    <label class="flex cursor-pointer items-center gap-2">
-                        <input
-                            type="checkbox"
-                            class="rounded border-slate-300 text-brand-600"
-                            :checked="allVisiblePicked"
-                            :disabled="!visibleZones.length"
-                            @change="pickVisible"
-                        />
-                        Select all shown
-                    </label>
-                    <label class="flex cursor-pointer items-center gap-2">
-                        <input v-model="hideRedirected" type="checkbox" class="rounded border-slate-300 text-brand-600" />
-                        Hide domains that already redirect
-                    </label>
-                    <span v-if="picked.length" class="text-slate-500">
-                        {{ picked.length }} selected ·
-                        <button type="button" class="text-brand-600 hover:underline" @click="picked = []">clear</button>
-                    </span>
-                    <span v-if="summaryLoading || loadingZones" class="text-xs text-slate-400">Reading Cloudflare…</span>
+            <div :class="card" class="!p-0">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+                    <div class="flex items-center gap-3">
+                        <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
+                            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z" />
+                            </svg>
+                        </span>
+                        <div>
+                            <h3 class="font-semibold text-slate-900">Cloudflare domains</h3>
+                            <p class="text-xs text-slate-500">
+                                <template v-if="zones.length">{{ zones.length }} domain{{ zones.length === 1 ? '' : 's' }} · </template>
+                                Tick the ones to redirect.
+                            </p>
+                        </div>
+                    </div>
                     <button
-                        v-else
                         type="button"
-                        class="ml-auto text-xs text-slate-500 hover:text-brand-600 hover:underline"
+                        :class="smallButton"
+                        class="inline-flex items-center gap-1.5 text-slate-600"
+                        :disabled="summaryLoading || loadingZones"
                         @click="loadZones(true)"
                     >
-                        Read again from Cloudflare
+                        <svg
+                            class="h-3.5 w-3.5"
+                            :class="{ 'animate-spin': summaryLoading || loadingZones }"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                        >
+                            <path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" />
+                        </svg>
+                        {{ summaryLoading || loadingZones ? 'Reading Cloudflare…' : 'Refresh' }}
                     </button>
                 </div>
 
-                <p v-if="!zones.length" class="mt-3 text-sm text-slate-500">
-                    {{ loadingZones ? 'Reading your Cloudflare domains…' : 'No domains found.' }}
-                </p>
-                <p v-else-if="!visibleZones.length" class="mt-3 text-sm text-slate-500">No domain matches.</p>
-                <ul v-else class="mt-3 max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-lg ring-1 ring-slate-200">
-                    <li v-for="z in visibleZones" :key="z.id">
-                        <label
-                            class="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm"
-                            :class="picked.includes(z.id) ? 'bg-brand-50' : 'hover:bg-slate-50'"
-                        >
-                            <input v-model="picked" type="checkbox" :value="z.id" class="rounded border-slate-300 text-brand-600" />
-                            <span class="min-w-0 flex-1 truncate">
-                                <span class="font-medium text-slate-900">{{ z.name }}</span>
-                                <span v-if="multipleAccounts" class="text-xs text-slate-400"> — {{ z.account_label }}</span>
-                            </span>
-                            <span
-                                v-if="isHosted(z)"
-                                class="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700"
-                                title="Remove the website first to redirect this domain."
-                            >
-                                website on this panel
-                            </span>
-                            <span
-                                v-else-if="apexRedirect(z)"
-                                class="max-w-[50%] truncate rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700"
-                                :title="apexRedirect(z).target"
-                            >
-                                → {{ apexRedirect(z).target }}
-                            </span>
-                            <span v-else-if="redirectCount(z)" class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
-                                {{ redirectCount(z) }} redirect{{ redirectCount(z) === 1 ? '' : 's' }}
-                            </span>
-                            <span
-                                v-else-if="summary[z.id]?.error"
-                                class="rounded bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-700"
-                                :title="summary[z.id].error"
-                            >
-                                could not read
-                            </span>
+                <div class="px-5 pt-4 sm:px-6">
+                    <div class="relative">
+                        <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                            <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" />
+                        </svg>
+                        <input
+                            v-model="zoneFilter"
+                            type="search"
+                            placeholder="Search domains"
+                            aria-label="Search domains"
+                            :class="field"
+                            class="!mt-0 pl-9"
+                            autocapitalize="off"
+                            spellcheck="false"
+                        />
+                    </div>
+                    <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600">
+                        <label class="flex cursor-pointer items-center gap-2">
+                            <input
+                                type="checkbox"
+                                :class="check"
+                                :checked="allVisiblePicked"
+                                :disabled="!visibleZones.length"
+                                @change="pickVisible"
+                            />
+                            Select all shown
                         </label>
-                    </li>
-                </ul>
-                <p v-for="e in zoneErrors" :key="e" class="mt-2 text-xs text-rose-600">{{ e }}</p>
+                        <label class="flex cursor-pointer items-center gap-2">
+                            <input v-model="hideRedirected" type="checkbox" :class="check" />
+                            Hide domains that already redirect
+                        </label>
+                        <span v-if="picked.length" :class="pill" class="ml-auto bg-brand-50 text-brand-700 ring-brand-200">
+                            {{ picked.length }} selected
+                            <button type="button" class="ml-0.5 text-brand-500 hover:text-brand-800" aria-label="Clear selection" @click="picked = []">×</button>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="px-5 pb-5 pt-3 sm:px-6 sm:pb-6">
+                    <p v-if="!zones.length" class="rounded-xl border border-dashed border-slate-200 py-8 text-center text-sm text-slate-500">
+                        {{ loadingZones ? 'Reading your Cloudflare domains…' : 'No domains found.' }}
+                    </p>
+                    <p v-else-if="!visibleZones.length" class="rounded-xl border border-dashed border-slate-200 py-8 text-center text-sm text-slate-500">
+                        No domain matches “{{ zoneFilter }}”.
+                    </p>
+                    <ul v-else class="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-xl ring-1 ring-slate-200">
+                        <li v-for="z in visibleZones" :key="z.id">
+                            <label
+                                class="flex cursor-pointer items-center gap-3 px-4 py-2.5 text-sm transition"
+                                :class="picked.includes(z.id) ? 'bg-brand-50/70' : 'hover:bg-slate-50'"
+                            >
+                                <input v-model="picked" type="checkbox" :value="z.id" :class="check" />
+                                <span class="min-w-0 flex-1 truncate">
+                                    <span class="font-medium text-slate-900">{{ z.name }}</span>
+                                    <span v-if="multipleAccounts" class="ml-2 text-xs text-slate-400">{{ z.account_label }}</span>
+                                </span>
+                                <span
+                                    v-if="isHosted(z)"
+                                    :class="pill"
+                                    class="bg-amber-50 text-amber-700 ring-amber-200"
+                                    title="Remove the website first to redirect this domain."
+                                >
+                                    Website on this panel
+                                </span>
+                                <span
+                                    v-else-if="apexRedirect(z)"
+                                    :class="pill"
+                                    class="max-w-[50%] bg-emerald-50 text-emerald-700 ring-emerald-200"
+                                    :title="apexRedirect(z).target"
+                                >
+                                    <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                                    <span class="truncate">{{ apexRedirect(z).target }}</span>
+                                </span>
+                                <span v-else-if="redirectCount(z)" :class="pill" class="bg-slate-50 text-slate-600 ring-slate-200">
+                                    {{ redirectCount(z) }} redirect{{ redirectCount(z) === 1 ? '' : 's' }}
+                                </span>
+                                <span
+                                    v-else-if="summary[z.id]?.error"
+                                    :class="pill"
+                                    class="bg-rose-50 text-rose-700 ring-rose-200"
+                                    :title="summary[z.id].error"
+                                >
+                                    Could not read
+                                </span>
+                            </label>
+                        </li>
+                    </ul>
+                    <p v-for="e in zoneErrors" :key="e" class="mt-2 text-xs text-rose-600">{{ e }}</p>
+                </div>
             </div>
 
             <!-- One row per ticked domain: where its whole domain goes. -->
-            <form v-if="pickedZones.length" :class="card" class="space-y-4" @submit.prevent="saveAll">
-                <div>
+            <form v-if="pickedZones.length" :class="card" class="!p-0" @submit.prevent="saveAll">
+                <div class="border-b border-slate-100 px-5 py-4 sm:px-6">
                     <h3 class="font-semibold text-slate-900">
                         Redirect {{ pickedZones.length === 1 ? pickedZones[0].name : `${pickedZones.length} domains` }}
                     </h3>
@@ -624,35 +672,46 @@ const off = 'bg-white ring-slate-200 hover:bg-slate-50';
                     </p>
                 </div>
 
-                <div v-if="pickedZones.length > 1" class="flex flex-wrap items-end gap-2">
+                <div class="space-y-4 px-5 py-5 sm:px-6">
+                <div v-if="pickedZones.length > 1" class="flex flex-wrap items-end gap-2 rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
                     <label class="min-w-0 flex-1 basis-64">
                         <span class="text-xs font-medium text-slate-700">Same address for all</span>
                         <input v-model="bulk.target" type="url" placeholder="https://example.com/" :class="field" spellcheck="false" />
                     </label>
-                    <button type="button" :class="smallButton" class="mb-0.5" @click="applyToAll">Apply to all</button>
+                    <button
+                        type="button"
+                        class="rounded-lg bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm ring-1 ring-slate-900/10 transition hover:bg-slate-50"
+                        @click="applyToAll"
+                    >
+                        Apply to all
+                    </button>
                 </div>
 
-                <ul class="divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200">
-                    <li v-for="z in pickedZones" :key="z.id" class="px-3 py-2">
-                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <ul class="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200">
+                    <li v-for="z in pickedZones" :key="z.id" class="px-4 py-3">
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                             <span class="w-full truncate text-sm font-medium text-slate-900 sm:w-56">{{ z.name }}</span>
-                            <span class="hidden text-slate-400 sm:inline">→</span>
+                            <svg class="hidden h-4 w-4 shrink-0 text-slate-300 sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M5 12h14M13 6l6 6-6 6" />
+                            </svg>
                             <input
                                 v-model="rows[z.id].target"
                                 :disabled="isHosted(z)"
                                 type="url"
                                 placeholder="https://example.com/"
                                 :class="field"
-                                class="!mt-0 min-w-0 flex-1 basis-48"
+                                class="!mt-0 min-w-0 flex-1 basis-48 disabled:bg-slate-50 disabled:text-slate-400"
                                 spellcheck="false"
                             />
                             <button
                                 type="button"
-                                class="rounded px-2 text-lg leading-none text-slate-400 hover:text-rose-600"
+                                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
                                 :aria-label="`Remove ${z.name}`"
                                 @click="unpick(z.id)"
                             >
-                                ×
+                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                    <path d="M6 6l12 12M18 6L6 18" />
+                                </svg>
                             </button>
                         </div>
                         <p v-if="isHosted(z)" class="mt-1 text-[11px] text-amber-700">
@@ -677,25 +736,27 @@ const off = 'bg-white ring-slate-200 hover:bg-slate-50';
                     </li>
                 </ul>
 
-                <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-700">
-                    <label class="flex items-center gap-2">
-                        <span class="text-xs font-medium text-slate-700">Type</span>
-                        <select v-model.number="bulk.status_code" :class="field" class="!mt-0 !w-auto">
+                <div class="grid gap-4 sm:grid-cols-[minmax(0,16rem)_1fr] sm:items-end">
+                    <label class="block">
+                        <span class="text-xs font-medium text-slate-700">Redirect type</span>
+                        <select v-model.number="bulk.status_code" :class="field">
                             <option v-for="code in codes" :key="code" :value="code">{{ CODE_LABEL[code] ?? code }}</option>
                         </select>
                     </label>
-                    <label class="flex items-center gap-2">
-                        <input v-model="bulk.include_www" type="checkbox" class="rounded border-slate-300 text-brand-600" />
-                        Also redirect www
-                    </label>
-                    <label class="flex items-center gap-2">
-                        <input v-model="bulk.keep_path" type="checkbox" class="rounded border-slate-300 text-brand-600" />
-                        Add the visitor's path
-                    </label>
-                    <label class="flex items-center gap-2">
-                        <input v-model="bulk.keep_query" type="checkbox" class="rounded border-slate-300 text-brand-600" />
-                        Keep the query string
-                    </label>
+                    <div class="flex flex-wrap items-center gap-x-5 gap-y-2 pb-2 text-sm text-slate-700">
+                        <label class="flex cursor-pointer items-center gap-2">
+                            <input v-model="bulk.include_www" type="checkbox" :class="check" />
+                            Also redirect www
+                        </label>
+                        <label class="flex cursor-pointer items-center gap-2">
+                            <input v-model="bulk.keep_path" type="checkbox" :class="check" />
+                            Add the visitor's path
+                        </label>
+                        <label class="flex cursor-pointer items-center gap-2">
+                            <input v-model="bulk.keep_query" type="checkbox" :class="check" />
+                            Keep the query string
+                        </label>
+                    </div>
                 </div>
 
                 <label v-if="bulkNeedsProxy" class="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
@@ -709,7 +770,9 @@ const off = 'bg-white ring-slate-200 hover:bg-slate-50';
                     </span>
                 </label>
 
-                <div class="flex flex-wrap justify-end gap-2">
+                </div>
+
+                <div class="flex flex-wrap justify-end gap-2 rounded-b-2xl border-t border-slate-100 bg-slate-50/60 px-5 py-4 sm:px-6">
                     <button
                         v-if="removable.length > 1"
                         type="button"
@@ -729,10 +792,15 @@ const off = 'bg-white ring-slate-200 hover:bg-slate-50';
                 </div>
             </form>
 
-            <p v-if="message" class="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200">
-                {{ message }}
-                <span v-for="n in notes" :key="n" class="mt-1 block text-xs text-emerald-700">{{ n }}</span>
-            </p>
+            <div v-if="message" class="flex gap-3 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200">
+                <svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12.5l4.5 4.5L19 7" />
+                </svg>
+                <p>
+                    {{ message }}
+                    <span v-for="n in notes" :key="n" class="mt-1 block text-xs text-emerald-700">{{ n }}</span>
+                </p>
+            </div>
 
             <!-- Add / edit -->
             <form v-if="formOpen && zone" :class="card" class="space-y-5" @submit.prevent="submit">
@@ -894,7 +962,16 @@ const off = 'bg-white ring-slate-200 hover:bg-slate-50';
                         </p>
                     </div>
                     <div class="flex gap-2">
-                        <button type="button" :class="smallButton" @click="openNew">Add a path or subdomain</button>
+                        <button
+                            type="button"
+                            class="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-brand-700 sm:py-1.5"
+                            @click="openNew"
+                        >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                                <path d="M12 5v14M5 12h14" />
+                            </svg>
+                            Add a path or subdomain
+                        </button>
                         <button type="button" :class="smallButton" :disabled="loading" @click="loadRedirects(true)">
                             {{ loading ? 'Reading…' : 'Refresh' }}
                         </button>
@@ -905,9 +982,14 @@ const off = 'bg-white ring-slate-200 hover:bg-slate-50';
                     {{ listError || summary[zoneId]?.error }}
                 </p>
 
-                <p v-if="(loading || summaryLoading) && !list.length" class="px-5 py-8 text-center text-sm text-slate-400 sm:px-6">Reading Cloudflare…</p>
-                <div v-else-if="!list.length && !listError && !summary[zoneId]?.error" class="px-5 py-10 text-center sm:px-6">
-                    <p class="text-sm text-slate-600">No redirects on {{ zone.name }} yet.</p>
+                <p v-if="(loading || summaryLoading) && !list.length" class="px-5 py-10 text-center text-sm text-slate-400 sm:px-6">Reading Cloudflare…</p>
+                <div v-else-if="!list.length && !listError && !summary[zoneId]?.error" class="px-5 py-12 text-center sm:px-6">
+                    <span class="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M4 7h11l-3-3M20 17H9l3 3" />
+                        </svg>
+                    </span>
+                    <p class="mt-3 text-sm font-medium text-slate-700">No redirects on {{ zone.name }} yet</p>
                     <p class="mt-1 text-xs text-slate-500">Give it an address above, or add a path or subdomain.</p>
                 </div>
 
@@ -915,27 +997,34 @@ const off = 'bg-white ring-slate-200 hover:bg-slate-50';
                     <li
                         v-for="r in list"
                         :key="r.id"
-                        class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4 sm:px-6"
+                        class="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 transition hover:bg-slate-50/60 sm:px-6"
                         :class="{ 'opacity-60': !r.enabled }"
                     >
+                        <span
+                            class="h-2 w-2 shrink-0 rounded-full"
+                            :class="r.enabled ? 'bg-emerald-500 ring-4 ring-emerald-100' : 'bg-slate-300 ring-4 ring-slate-100'"
+                            :title="r.enabled ? 'On' : 'Off'"
+                        />
                         <div class="min-w-0 flex-1 basis-72">
-                            <p class="flex flex-wrap items-center gap-x-2 text-sm">
+                            <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                                 <span class="font-medium break-all text-slate-900">{{ from(r) }}</span>
-                                <span class="text-slate-400">→</span>
-                                <span class="break-all text-slate-700">{{ r.target }}<span v-if="r.keep_path" class="text-slate-400">/…</span></span>
+                                <svg class="h-4 w-4 shrink-0 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M5 12h14M13 6l6 6-6 6" />
+                                </svg>
+                                <span class="break-all text-brand-700">{{ r.target }}<span v-if="r.keep_path" class="text-slate-400">/…</span></span>
                             </p>
-                            <p class="mt-1 flex flex-wrap gap-1.5 text-[11px]">
-                                <span class="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">{{ r.status_code }}</span>
-                                <span v-if="r.keep_path" class="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">keeps path</span>
-                                <span v-if="r.keep_query" class="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">keeps query</span>
-                                <span v-if="!r.enabled" class="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">off</span>
-                                <span v-if="!r.managed" class="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700" :title="r.expression">
-                                    made in Cloudflare
+                            <p class="mt-1.5 flex flex-wrap gap-1.5">
+                                <span :class="[pill, codeTint(r.status_code)]">{{ CODE_LABEL[r.status_code] ?? r.status_code }}</span>
+                                <span v-if="r.keep_path" :class="pill" class="bg-slate-50 text-slate-600 ring-slate-200">Keeps path</span>
+                                <span v-if="r.keep_query" :class="pill" class="bg-slate-50 text-slate-600 ring-slate-200">Keeps query</span>
+                                <span v-if="!r.enabled" :class="pill" class="bg-slate-100 text-slate-600 ring-slate-200">Off</span>
+                                <span v-if="!r.managed" :class="pill" class="bg-sky-50 text-sky-700 ring-sky-200" :title="r.expression">
+                                    Made in Cloudflare
                                 </span>
                             </p>
-                            <p v-if="!r.managed" class="mt-1 font-mono text-[11px] break-all text-slate-400">{{ r.expression }}</p>
+                            <p v-if="!r.managed" class="mt-1.5 rounded-md bg-slate-50 px-2 py-1 font-mono text-[11px] break-all text-slate-500">{{ r.expression }}</p>
                         </div>
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-1.5">
                             <button type="button" :class="smallButton" :disabled="busy[r.id]" @click="toggle(r)">
                                 {{ r.enabled ? 'Switch off' : 'Switch on' }}
                             </button>
@@ -945,7 +1034,7 @@ const off = 'bg-white ring-slate-200 hover:bg-slate-50';
                             <button
                                 type="button"
                                 :class="smallButton"
-                                class="text-rose-600"
+                                class="text-rose-600 hover:!bg-rose-50"
                                 :disabled="busy[r.id]"
                                 @click="remove(r)"
                             >

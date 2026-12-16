@@ -136,15 +136,14 @@ const checkedAgo = (seconds) => {
                 </li>
             </ul>
 
-            <p class="mt-5 shrink-0 text-xs text-slate-500">
-                A record just added can take a few minutes to show here, and longer if its old value is still cached.
-                Reverse DNS is set at your hosting provider, not with the domain's DNS.
-            </p>
-
-            <div class="mt-4 flex shrink-0 justify-end">
+            <div class="mt-4 flex shrink-0 items-center gap-4">
+                <p class="min-w-0 flex-1 text-xs text-slate-500">
+                    A record just added can take a few minutes to show here, and longer if its old value is still cached.
+                    Reverse DNS is set at your hosting provider, not with the domain's DNS.
+                </p>
                 <button
                     type="button"
-                    class="rounded-xl bg-white px-4 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-900/10 hover:bg-slate-50"
+                    class="shrink-0 rounded-xl bg-white px-4 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-900/10 hover:bg-slate-50"
                     @click="emit('close')"
                 >
                     Close
