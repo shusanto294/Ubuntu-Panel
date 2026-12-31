@@ -329,8 +329,20 @@ var outOfContext = regexp.MustCompile(`PHP Fatal error:\s+Uncaught Error: (?:Und
 // there, a full disk or a permission, is still critical.
 var cacheAlreadyPurged = regexp.MustCompile(`\[crit\] \d+#\d+: (?:\*\d+ )?unlink\(\) "/var/cache/ubuntu-panel/[^"]+" failed \(2: No such file or directory\)`)
 
+// brokenHandshake is a visitor opening a TLS connection with a malformed
+// greeting. Scanners and TLS fingerprinters do it on purpose; nginx refuses
+// them, but files under [crit] any OpenSSL reason it has no milder level for.
+// Only reasons the client alone can cause, and only on the visitor's side: a
+// handshake "to upstream", or one that fails for our own reasons, is graded
+// as before.
+var brokenHandshake = regexp.MustCompile(`\[crit\] \d+#\d+: (?:\*\d+ )?SSL_do_handshake\(\) failed \(SSL: error:[0-9A-F]+:SSL routines:[^:]*:` +
+	`(?:ssl3 ext invalid (?:max fragment length|servername|servername type)|` +
+	`bad (?:key share|extension|legacy version|record type|packet|ecpoint))\b[^)]*\) while SSL handshaking, client: `)
+
 func level(message string) string {
 	switch {
+	case brokenHandshake.MatchString(message):
+		return LevelInfo
 	case cacheAlreadyPurged.MatchString(message):
 		return LevelInfo
 	case reloadChatter.MatchString(message):

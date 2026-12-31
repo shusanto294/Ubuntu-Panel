@@ -223,3 +223,24 @@ func TestAPurgedCacheFileIsNotCritical(t *testing.T) {
 		t.Errorf("a missing file outside the panel's cache is %s", got)
 	}
 }
+
+// A scanner's malformed TLS greeting is refused, not a crisis; a handshake
+// that fails on this side, or to an upstream, still is.
+func TestABrokenClientHandshakeIsNotCritical(t *testing.T) {
+	const start = `[crit] 1880848#1880848: *166173 SSL_do_handshake() failed (SSL: error:`
+
+	for _, reason := range []string{`0A0000E8:SSL routines::ssl3 ext invalid max fragment length`, `0A00006C:SSL routines::bad key share`} {
+		if got := level(start + reason + `) while SSL handshaking, client: 203.0.113.9, server: 0.0.0.0:443`); got != LevelInfo {
+			t.Errorf("%s from a client is %s", reason, got)
+		}
+	}
+
+	for _, line := range []string{
+		start + `0A0C0103:SSL routines::internal error) while SSL handshaking, client: 203.0.113.9, server: 0.0.0.0:443`,
+		start + `0A00006C:SSL routines::bad key share) while SSL handshaking to upstream, client: 203.0.113.9, server: a.example`,
+	} {
+		if got := level(line); got != LevelCritical {
+			t.Errorf("%s is %s", line, got)
+		}
+	}
+}
